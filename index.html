@@ -199,6 +199,7 @@ details.dd>div{padding:0 18px 16px}
 #oyn .hz button[aria-pressed=true]{background:#fff;color:var(--board)}
 #oyn .hz{display:flex;gap:4px}
 body.oyn-pad{padding-bottom:110px}
+#ipucu{position:fixed;left:50%;transform:translateX(-50%);top:max(12px,env(safe-area-inset-top));z-index:11;background:var(--board);color:#fff;border-radius:16px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:15px;max-width:calc(100% - 24px)}#ipucu[hidden]{display:none}#ipucu button{background:#ffe94a;color:#1a1a1a;border:0;border-radius:10px;padding:0 14px;font-weight:600}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <marker id="ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
@@ -1464,7 +1465,7 @@ const IKON = {
 const S = {
   db: null, sample: null, yerel: false, hazir: false, yazmaHata: false,
   ayar: null, okunan: {}, sonuclar: [], zaman: [],
-  rol: 'ogrenci', donem: varsayilanDonem(),
+  rol: 'ogrenci', donem: LS.get('donem') || varsayilanDonem(),
   view: { ad: 'ana' }
 };
 
@@ -1653,10 +1654,30 @@ function siradaki(dersId, donem){
 // ---------- üst bilgi ve bannerlar ----------
 function bannerlar(){
   const chip = $('#rolChip'), btn = $('#rolBtn');
-  if (S.ayar){ chip.hidden = false; chip.textContent = S.ayar.ad; btn.hidden = true; } else { chip.hidden = true; btn.hidden = true; }
+  if (S.ayar){ chip.hidden = false; chip.textContent = S.ayar.ad; btn.hidden = false; btn.textContent = 'Ayarlar'; } else { chip.hidden = true; btn.hidden = true; }
 }
 $('#logo').addEventListener('click', () => git({ ad: 'ana' }));
-function git(v){ sesDurdur(); kaydetZaman(); S.view = v; bannerlar(); render(); window.scrollTo(0,0); }
+$('#rolBtn').addEventListener('click', () => git({ ad: 'ayar' }));
+
+function git(v){ sesDurdur(); kaydetZaman(); S.view = v; bannerlar(); render();
+  const y = v.ad === 'konu' ? (LS.get('kaydir') || {})[v.konu] : 0;
+  window.scrollTo(0, y || 0);
+  if (y > 300) ipucu('Kaldığın yerden devam ediyorsun', 'Başa dön', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+}
+let kaydirZaman = 0;
+addEventListener('scroll', () => {
+  if (S.view.ad !== 'konu') return;
+  clearTimeout(kaydirZaman);
+  kaydirZaman = setTimeout(() => { const k = LS.get('kaydir') || {}; k[S.view.konu] = Math.round(scrollY); LS.set('kaydir', k); }, 400);
+}, { passive: true });
+function ipucu(metin, dugme, fn){
+  let t = document.getElementById('ipucu');
+  if (!t){ t = document.createElement('div'); t.id = 'ipucu'; document.body.appendChild(t); }
+  t.innerHTML = `<span>${esc(metin)}</span>${dugme ? `<button>${esc(dugme)}</button>` : ''}`;
+  t.hidden = false;
+  const b = t.querySelector('button'); if (b) b.onclick = () => { fn(); t.hidden = true; };
+  clearTimeout(t._z); t._z = setTimeout(() => { t.hidden = true; }, 6000);
+}
 
 // ---------- görünümler ----------
 function render(){
@@ -1668,6 +1689,8 @@ function render(){
   if (v === 'test') return vTest();
   if (v === 'sinav') return vSinav();
   if (v === 'sinavDetay') return vSinavDetay();
+  if (v === 'ayar') return vAyar();
+  if (v === 'veli') return vVeli();
   return vAna();
 }
 
@@ -1689,10 +1712,72 @@ function vAd(){
   });
 }
 
+function vAyar(){
+  const toplam = S.zaman.reduce((a,z) => a + (z.toplam||0), 0);
+  app.innerHTML = `
+  <button class="back" id="geri">← Ana sayfa</button>
+  ${hero('Ayarlar', esc(S.ayar.ad), 'Toplam çalışma: ' + sure(toplam) + ' · ' + S.sonuclar.length + ' test ve sınav')}
+  <form class="kart" id="f1" style="max-width:560px"><h2>Adını değiştir</h2><input type="text" id="ad" maxlength="30" value="${esc(S.ayar.ad)}"><p class="err" id="e1"></p><button class="btn" type="submit">Kaydet</button></form>
+  <section class="kart" style="max-width:560px"><h2>Veli bölümü</h2>
+    ${S.ayar.veliPin ? `<p class="mute" style="margin-top:0">Çalışma süresi, seviyeler ve sınav cevapları veli şifresiyle görülür. Kayıtlar yalnızca veli şifresiyle silinebilir.</p>
+    <form id="vf"><label for="vp">Veli şifresi</label><input type="password" id="vp" inputmode="numeric" maxlength="8" autocomplete="off"><p class="err" id="ve"></p><button class="btn" type="submit">Veli özetini aç</button></form>`
+    : `<p class="mute" style="margin-top:0">Velin bu telefona bir şifre koyarsa çalışma süreni ve sonuçlarını buradan görebilir. Kayıtlar da yalnızca bu şifreyle silinebilir.</p>
+    <form id="vk"><label for="v1">Veli şifresi (4–8 rakam)</label><input type="password" id="v1" inputmode="numeric" maxlength="8" autocomplete="off"><label for="v2">Tekrar</label><input type="password" id="v2" inputmode="numeric" maxlength="8" autocomplete="off"><p class="err" id="ve"></p><button class="btn" type="submit">Veli şifresini kaydet</button></form>`}
+  </section>`;
+  $('#geri').onclick = () => git({ ad: 'ana' });
+  $('#f1').addEventListener('submit', ev => { ev.preventDefault(); const ad = $('#ad').value.trim(); if (!ad) return $('#e1').textContent = 'Adını yaz.'; Kayit.ayar(Object.assign({}, S.ayar, { ad })); bannerlar(); $('#e1').textContent = 'Kaydedildi.'; });
+  const vk = $('#vk'); if (vk) vk.addEventListener('submit', async ev => {
+    ev.preventDefault(); const a = $('#v1').value.trim(), c = $('#v2').value.trim();
+    if (!/^\d{4,8}$/.test(a)) return $('#ve').textContent = 'Şifre 4–8 rakam olmalı.';
+    if (a !== c) return $('#ve').textContent = 'Şifreler aynı değil.';
+    Kayit.ayar(Object.assign({}, S.ayar, { veliPin: await hashPin(a) })); git({ ad: 'veli' });
+  });
+  const vf = $('#vf'); if (vf) vf.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (await hashPin($('#vp').value.trim()) === S.ayar.veliPin) git({ ad: 'veli' }); else $('#ve').textContent = 'Şifre yanlış.';
+  });
+}
+function vVeli(){
+  const gunluk = {}, dersSure = {}; let toplam = 0, son = 0;
+  S.zaman.forEach(z => { gunluk[z.gun] = (gunluk[z.gun]||0) + (z.toplam||0); toplam += z.toplam||0; son = Math.max(son, z.son||0); Object.entries(z.dersler||{}).forEach(([k,v]) => { dersSure[k] = (dersSure[k]||0) + v; }); });
+  const gunler = []; for (let i = 13; i >= 0; i--){ const t = new Date(); t.setDate(t.getDate() - i); gunler.push(gunStr(t)); }
+  const maxG = Math.max(60, ...gunler.map(g => gunluk[g]||0)), bugun = gunStr();
+  const hafta = gunler.slice(-7).reduce((a,g) => a + (gunluk[g]||0), 0);
+  const gunAd = g => { const [y,m,dd] = g.split('-').map(Number); return new Date(y, m-1, dd).toLocaleDateString('tr-TR', { weekday: 'short' }); };
+  const sinavlar = S.sonuclar.filter(r => r.tip === 'sinav').sort((a,b) => b.tarih - a.tarih);
+  app.innerHTML = `
+  <button class="back" id="geri">← Ana sayfa</button>
+  ${hero('Veli özeti', esc(S.ayar.ad), 'Son çalışma: ' + (son ? tarihYaz(son) : 'henüz yok'))}
+  <div class="figs">
+    <div class="fig"><span class="small mute">Bugün</span><b>${sure(gunluk[bugun])}</b></div>
+    <div class="fig"><span class="small mute">Son 7 gün</span><b>${sure(hafta)}</b></div>
+    <div class="fig"><span class="small mute">Toplam</span><b>${sure(toplam)}</b></div>
+    <div class="fig"><span class="small mute">Test / yazılı</span><b>${S.sonuclar.filter(r => r.tip === 'test').length} / ${sinavlar.length}</b></div>
+  </div>
+  <section class="kart"><h2>Son 14 gün (dakika)</h2>
+    <div class="chart">${gunler.map(g => `<div class="c ${g === bugun ? 'bugun' : ''}"><span>${gunluk[g] ? dk(gunluk[g]) : ''}</span><i style="height:${Math.round((gunluk[g]||0)/maxG*100)}%"></i></div>`).join('')}</div>
+    <div class="xl">${gunler.map(g => `<span>${gunAd(g)}</span>`).join('')}</div>
+    <p class="small mute" style="margin:6px 0 0">Süre yalnızca program açık ve kullanılırken sayılır; 3 dakikadan uzun hareketsizlik sayılmaz.</p></section>
+  <section class="kart"><h2>Derslere göre</h2><div class="scroll"><table class="stack"><thead><tr><th>Ders</th><th class="r">Süre</th><th class="r">Okunan</th><th class="r">Test ort.</th><th>Seviye</th></tr></thead><tbody>
+  ${DERSLER.map(d => { const o = dersOzet(d.id, null); return `<tr><td>${d.ad}</td><td class="r">${sure(dersSure[d.id])}</td><td class="r">${o.okunan}/${o.toplam}</td><td class="r">${o.ort == null ? '—' : o.ort}</td><td>${tag(o.ort)}</td></tr>`; }).join('')}
+  </tbody></table></div></section>
+  <section class="kart"><h2>Yazılı provaları</h2>${sinavlar.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Tarih</th><th>Sınav</th><th class="r">Puan</th><th></th></tr></thead><tbody>${sinavlar.map(r => `<tr><td>${tarihYaz(r.tarih)}</td><td>${esc(DERSMAP[r.ders].sinavlar[r.donem].ad)}</td><td class="r"><b>${r.puan == null ? '—' : r.puan}</b></td><td><button class="btn alt" style="min-height:36px;padding:0 12px" data-sinav="${esc(r.id)}">Cevaplar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="mute">Henüz yazılı provasına girilmedi.</p>'}</section>
+  <section class="kart"><h2>Kayıtları sil</h2><p class="mute" style="margin-top:0">Bütün çalışma süresi, okunan konular ve sonuçlar silinir. Geri alınamaz. Veli şifresi korunur.</p><button class="btn alt" id="sifirla" style="color:var(--bad)">Bütün kayıtları sil</button></section>
+  <section class="kart"><h2>Veli şifresini değiştir</h2><form id="pf"><label for="p1">Yeni şifre (4–8 rakam)</label><input type="password" id="p1" inputmode="numeric" maxlength="8" autocomplete="off"><p class="err" id="pe"></p><button class="btn" type="submit">Değiştir</button></form></section>`;
+  $('#geri').onclick = () => git({ ad: 'ana' });
+  app.querySelectorAll('[data-sinav]').forEach(b => b.onclick = () => git({ ad: 'sinavDetay', id: b.dataset.sinav }));
+  $('#pf').addEventListener('submit', async ev => { ev.preventDefault(); const a = $('#p1').value.trim(); if (!/^\d{4,8}$/.test(a)) return $('#pe').textContent = 'Şifre 4–8 rakam olmalı.'; Kayit.ayar(Object.assign({}, S.ayar, { veliPin: await hashPin(a) })); $('#pe').textContent = 'Şifre değiştirildi.'; $('#p1').value = ''; });
+  $('#sifirla').onclick = () => onay('Bütün kayıtlar silinecek ve sayaç sıfırdan başlayacak. Emin misiniz?', 'Evet, sil', () => {
+    const ayar = Object.assign({}, S.ayar);
+    try { Object.keys(localStorage).filter(k => k.startsWith('ders10ogr:')).forEach(k => localStorage.removeItem(k)); } catch(e){}
+    oturum = null; S.okunan = {}; S.sonuclar = []; S.zaman = [];
+    Kayit.ayar(ayar); git({ ad: 'veli' });
+  });
+}
 function donemSec(){
   return `<div class="seg" role="group" aria-label="Dönem">${[1,2].map(n => `<button data-dn="${n}" aria-pressed="${S.donem === n}">${n}. Dönem</button>`).join('')}</div>`;
 }
-function donemBagla(){ app.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { S.donem = +b.dataset.dn; render(); }); }
+function donemBagla(){ app.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { S.donem = +b.dataset.dn; LS.set('donem', S.donem); render(); }); }
 
 function dersKartlari(){
   return `<div class="grid">${DERSLER.map(d => {
@@ -1709,13 +1794,24 @@ function vAna(){
   const ad = esc(S.ayar.ad);
   app.innerHTML = `
   ${hero('10. sınıf · Ders defteri', 'Merhaba ' + ad, 'Bugünkü çalışman: <b id="bugunSure">' + sure(bugunToplam()) + '</b>', donemSec())}
+  ${devamKarti()}
   ${dersKartlari()}
   ${sonCalismalar()}
   <p class="small mute" style="margin-top:24px">Konular MEB'in 10. sınıf öğretim programındaki sırayla verilmiştir. Öğretmeninin yıllık planı küçük farklılıklar gösterebilir; okulda hangi konudaysan oradan başla.</p>`;
   donemBagla();
   app.querySelectorAll('[data-ders]').forEach(b => b.onclick = () => git({ ad: 'ders', ders: b.dataset.ders }));
+  const dv = $('#devamBtn'); if (dv) dv.onclick = () => { const s = LS.get('son'); git({ ad: 'konu', konu: s.konu, ders: s.ders }); };
+  app.querySelectorAll('[data-taslak]').forEach(b => b.onclick = () => { const [ders, dn] = b.dataset.taslak.split(':'); git({ ad: 'sinav', ders, donem: +dn }); });
 }
 
+function devamKarti(){
+  const s = LS.get('son'); const k = s && KONU[s.konu];
+  const tas = Object.keys(LS.get('taslaklar') || {});
+  let h = '';
+  if (k) h += `<section class="kart row" style="justify-content:space-between;margin-bottom:20px"><div><p class="small mute" style="margin:0">Kaldığın yer</p><h2 style="margin:4px 0 0">${esc(k.ad)}</h2><p class="small mute" style="margin:4px 0 0">${DERSMAP[k.ders].ad} · ${k.donem}. dönem</p></div><button class="btn hl" id="devamBtn">Devam et</button></section>`;
+  tas.forEach(key => { const [ders, dn] = key.split(':'); if (DERSMAP[ders]) h += `<section class="kart row" style="justify-content:space-between;margin-bottom:20px"><div><p class="small mute" style="margin:0">Yarım kalan sınav</p><h2 style="margin:4px 0 0">${esc(DERSMAP[ders].sinavlar[dn].ad)}</h2></div><button class="btn" data-taslak="${esc(key)}">Sınava dön</button></section>`; });
+  return h;
+}
 function sonCalismalar(){
   const r = S.sonuclar.slice().sort((a,b) => b.tarih - a.tarih).slice(0, 6);
   const toplam = S.zaman.reduce((a,z) => a + (z.toplam||0), 0);
@@ -1752,6 +1848,7 @@ function vDers(){
 function vKonu(){
   const k = KONU[S.view.konu], d = DERSMAP[k.ders];
   if (S.rol === 'ogrenci' && !S.okunan[k.id]){ S.okunan[k.id] = Date.now(); Kayit.okunan(); }
+  LS.set('son', { konu: k.id, ders: k.ders, t: Date.now() });
   const s = konuDurum(k.id);
   app.innerHTML = `
   <button class="back" id="geri">← ${d.ad} konuları</button>
@@ -1822,7 +1919,10 @@ function siradakiKonu(k){ const ks = konularOf(k.ders, null); const i = ks.findI
 const COKTAN_PUAN = 75;
 function vSinav(){
   const d = DERSMAP[S.view.ders], dn = S.view.donem, sv = d.sinavlar[dn], veli = S.rol === 'veli';
-  const st = S.view.st || (S.view.st = { cevap: Array(sv.coktan.length).fill(null), acik: sv.acik.map(() => ''), bitti: false, basla: Date.now() });
+  const tkey = d.id + ':' + dn;
+  const taslak = (LS.get('taslaklar') || {})[tkey];
+  const st = S.view.st || (S.view.st = (taslak && taslak.cevap && taslak.cevap.length === sv.coktan.length) ? Object.assign({ bitti: false }, taslak) : { cevap: Array(sv.coktan.length).fill(null), acik: sv.acik.map(() => ''), bitti: false, basla: Date.now() });
+  const taslakKaydet = () => { if (st.bitti) return; const t = LS.get('taslaklar') || {}; t[tkey] = { cevap: st.cevap, acik: st.acik, basla: st.basla }; LS.set('taslaklar', t); };
   if (st.bitti && st.kayit) return sinavSonucGoster(d, sv, st.kayit, false);
   app.innerHTML = `
   <button class="back" id="geri">← ${d.ad} konuları</button>
@@ -1836,8 +1936,8 @@ function vSinav(){
     ${veli ? `<div class="acikl pre"><b>Cevap anahtarı:</b>\n${esc(q.cevap)}</div>` : `<label for="a${i}" class="small mute" style="font-weight:400">Cevabın</label><textarea id="a${i}" data-a="${i}">${esc(st.acik[i])}</textarea>`}</div>`).join('')}
   ${veli ? '' : `<div class="row" style="margin-top:16px"><button class="btn hl" id="bitir">Sınavı bitir ve değerlendir</button><span class="small mute" id="bilgi"></span></div>`}`;
   $('#geri').onclick = () => git({ ad: 'ders', ders: d.id });
-  app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => { st.cevap[+b.dataset.q] = +b.dataset.o; app.querySelectorAll(`.opt[data-q="${b.dataset.q}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); bilgi(); });
-  app.querySelectorAll('textarea[data-a]').forEach(t => t.oninput = () => { st.acik[+t.dataset.a] = t.value; bilgi(); });
+  app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => { st.cevap[+b.dataset.q] = +b.dataset.o; app.querySelectorAll(`.opt[data-q="${b.dataset.q}"]`).forEach(x => x.setAttribute('aria-pressed', x === b)); bilgi(); taslakKaydet(); });
+  app.querySelectorAll('textarea[data-a]').forEach(t => t.oninput = () => { st.acik[+t.dataset.a] = t.value; bilgi(); taslakKaydet(); });
   function bilgi(){ const el = $('#bilgi'); if (el) el.textContent = `${st.cevap.filter(x => x != null).length}/${sv.coktan.length} test, ${st.acik.filter(x => x.trim()).length}/${sv.acik.length} açık uçlu cevaplandı`; }
   bilgi();
   const bt = $('#bitir'); if (bt) bt.onclick = () => {
@@ -1857,6 +1957,7 @@ function onay(metin, evet, fn){
 
 async function sinavBitir(d, dn, sv, st){
   st.bitti = true;
+  { const t = LS.get('taslaklar') || {}; delete t[d.id + ':' + dn]; LS.set('taslaklar', t); }
   const dogru = st.cevap.filter((c,i) => c === sv.coktan[i].d).length;
   const kayit = { id: yeniId(), tip: 'sinav', ders: d.id, donem: dn, tarih: Date.now(), sureSn: Math.round((Date.now() - st.basla)/1000),
     coktan: st.cevap.slice(), dogru, coktanPuan: Math.round(dogru / sv.coktan.length * COKTAN_PUAN * 10) / 10,
