@@ -1530,12 +1530,16 @@ async function dinle(bas){
   try { speechSynthesis.cancel(); } catch(e){}
   const no = (Ses.oturum = (Ses.oturum || 0) + 1);
   durumYap('speaking'); vurgula(bas);
+  let basladi = false;
+  const sesYok = () => { if (Ses.oturum !== no) return; Ses.oturum++; try { speechSynthesis.cancel(); } catch(e){} durumYap('idle');
+    ipucu('Ses çıkmadı: telefonda Türkçe okuma sesi kapalı ya da yüklü değil. Telefon Ayarları → Metin okuma → Google ve Türkçe seçin. Medya sesini de açın.', 'Tamam', () => {}); };
+  setTimeout(() => { if (!basladi) sesYok(); }, 4000);
   Ses.sat.slice(bas).forEach((s, k) => {
     const i = bas + k, u = new SpeechSynthesisUtterance(s.text);
     u.lang = 'tr-TR'; u.rate = Ses.hiz; if (Ses.ses) u.voice = Ses.ses;
-    u.onstart = () => { if (Ses.oturum === no) vurgula(i); };
+    u.onstart = () => { basladi = true; if (Ses.oturum === no) vurgula(i); };
     if (i === Ses.sat.length - 1) u.onend = () => { if (Ses.oturum === no) durumYap('idle'); };
-    u.onerror = ev => { if (Ses.oturum === no && ev.error !== 'interrupted' && ev.error !== 'canceled') durumYap('idle'); };
+    u.onerror = ev => { if (Ses.oturum === no && ev.error !== 'interrupted' && ev.error !== 'canceled'){ if (!basladi) sesYok(); else durumYap('idle'); } };
     speechSynthesis.speak(u);
   });
 }
@@ -1676,7 +1680,7 @@ function ipucu(metin, dugme, fn){
   t.innerHTML = `<span>${esc(metin)}</span>${dugme ? `<button>${esc(dugme)}</button>` : ''}`;
   t.hidden = false;
   const b = t.querySelector('button'); if (b) b.onclick = () => { fn(); t.hidden = true; };
-  clearTimeout(t._z); t._z = setTimeout(() => { t.hidden = true; }, 6000);
+  clearTimeout(t._z); t._z = setTimeout(() => { t.hidden = true; }, metin.length > 60 ? 15000 : 6000);
 }
 
 // ---------- görünümler ----------
